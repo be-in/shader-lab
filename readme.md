@@ -1,12 +1,13 @@
 So, this collection presents shaders for WebGL...
+Use a .bat file to quickly run the example on your local machine.
 
 # Sun.
 This is a rework of my shader, created using Shadertoy https://www.shadertoy.com/view/4lfSzS.
 Both versions utilize a pre-made animation atlas instead of performing computationally expensive procedural noise calculations. I’ve aimed to keep the visual quality as close to the original as possible.
-```text
+
 - sun_atlas – a classic shader that uses two textures: "SunRand" and "SunAtlas."
 
 - sun_atlas_rotate – also uses two textures.
 it rotates continuously, tricking the viewer’s eye and creating the illusion of an infinite, non-repeating animation.
-```
+
 ![alt text](https://raw.githubusercontent.com/be-in/shader-lab/refs/heads/main/sun/sun_atlas_example.jpg)
