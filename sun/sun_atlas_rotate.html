@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>WebGL Sun</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+    }
+
+      canvas:active {
+        cursor: grabbing;
+      }
+
+    #ui {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      color: #cfc;
+      font: 12px/1.5 monospace;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 8px;
+      border: 1px solid #333;
+      user-select: none;
+    }
+
+      #ui input[type="range"] {
+        width: 180px;
+        vertical-align: middle;
+      }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="ui">
+    speed <input id="sp" type="range" min="0" max="4" step="0.05" value="1"><br>
+    rays <input id="ry" type="range" min="0" max="3" step="0.05" value="1"><br>
+    exp <input id="ex" type="range" min="0.2" max="3" step="0.05" value="1"><br>
+    <span id="st">loading...</span>
+  </div>
+
+  <!-- Вершинный шейдер -->
+  <script id="vs-quad" type="x-shader/x-vertex">
+    attribute vec2 a;
+
+    void main() {
+      gl_Position = vec4(a, 0.0, 1.0);
+    }
+  </script>
+
+  <!-- Единственный пиксельный шейдер рендера солнца и короны -->
+  <script id="fs-sun" type="x-shader/x-fragment">
+    precision highp float;
+
+    uniform vec2 iR;
+    uniform mat3 uRot;
+    uniform mat3 uRotA;
+    uniform mat3 uRotB;
+    uniform float uBlend;
+    uniform float uZoom;
+    uniform float iT;
+    uniform float uRy;
+    uniform float uEx;
+    uniform float uTileSz;
+    uniform vec2 uAR;
+    uniform sampler2D uAtlas;
+    uniform sampler2D uRand;
+
+    const float PI = 3.14159265;
+
+    vec4 chM(float c) {
+      return step(abs(vec4(0.0, 1.0, 2.0, 3.0) - c), vec4(0.5));
+    }
+
+    float sampleAtlasDir(float L, vec3 d, float fr) {
+      float k0 = mod(floor(fr), 32.0);
+      float k1 = mod(k0 + 1.0, 32.0);
+      float f = fract(fr);
+      vec2 base = vec2(L * 4.0 * uTileSz, 0.0);
+
+      float side = d.y < 0.0 ? 1.0 : 0.0;
+      vec2 l = d.xz / max(max(abs(d.x), abs(d.z)), 1e-6);
+      float th = atan(length(d.xz), abs(d.y));
+      vec2 uv = clamp(l * (th / (PI * 1.5)) + 0.5, 0.002, 0.998);
+
+      float t0 = floor(k0 * 0.25) * 2.0 + side;
+      float t1 = floor(k1 * 0.25) * 2.0 + side;
+
+      vec2 o0 = base + (vec2(mod(t0, 4.0), floor(t0 * 0.25)) + uv) * uTileSz;
+      vec4 s0 = texture2D(uAtlas, o0 / uAR);
+
+      float v0 = dot(s0, chM(mod(k0, 4.0)));
+      float v1;
+
+      if (t1 == t0) {
+        v1 = dot(s0, chM(mod(k1, 4.0)));
+      } else {
+        vec2 o1 = base + (vec2(mod(t1, 4.0), floor(t1 * 0.25)) + uv) * uTileSz;
+        v1 = dot(texture2D(uAtlas, o1 / uAR), chM(mod(k1, 4.0)));
+      }
+
+      return mix(v0, v1, f);
+    }
+
+    float atlas(float L, vec3 d, float fr) {
+      vec3 dA = uRotA * d;
+      vec3 dB = uRotB * d;
+      float vA = sampleAtlasDir(L, dA, fr);
+      float vB = sampleAtlasDir(L, dB, fr);
+      return mix(vA, vB, clamp(uBlend, 0.0, 1.0));
+    }
+
+    float vn3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      vec2 uv = (i.xy + f.xy + vec2(37.0, 17.0) * i.z + 0.5) / 256.0;
+      vec2 rg = texture2D(uRand, uv).xy;
+      float r = mix(rg.x, rg.y, f.z);
+      return r * r * (3.0 - 2.0 * r);
+    }
+
+    float n4t(vec4 x) {
+      float iw = floor(x.w);
+      float fw = fract(x.w);
+      fw = fw * fw * (3.0 - 2.0 * fw);
+      return mix(
+        vn3(vec3(x.xy + vec2(101.0, 53.0) * iw, x.z)),
+        vn3(vec3(x.xy + vec2(101.0, 53.0) * (iw + 1.0), x.z)),
+        fw
+      );
+    }
+
+    float N4(vec4 x) {
+      return (n4t(x) + n4t(x + 0.5)) * 0.5;
+    }
+
+    float loopFine(vec3 s, float fq, float ws, float wg, vec3 sub, float t, float u) {
+      return mix(
+        N4(vec4(s * fq + sub, (t - 1.0) * ws)),
+        N4(vec4(s * fq + sub, t * ws)),
+        u
+      ) * wg;
+    }
+
+    void main() {
+      vec2 p = ((2.0 * gl_FragCoord.xy - iR) / iR.y) / uZoom;
+      vec3 ray = normalize(vec3(p, 2.0));
+      vec3 pos = vec3(0.0, 0.0, 3.0);
+
+      float b = dot(ray, pos);
+      float c2 = dot(pos, pos) - b * b;
+      vec3 pr = ray * abs(b) - pos;
+      float c = length(pr);
+
+      bool hit = c2 < 1.0;
+      float t = iT;
+      float u = fract(t * 2.0);
+      float tu = floor(t * 2.0);
+      float ph1 = fract(t * 0.25) * 32.0;
+      float ph2 = fract(t * 0.125) * 32.0;
+      vec3 col = vec3(0.0);
+
+      if (hit) {
+        vec3 surf = uRot * (pr - ray * sqrt(1.0 - c2));
+        float s1 = atlas(0.0, surf, ph1) * 0.625 + loopFine(surf, 256.0, 5.0, 0.03125, vec3(0.0), tu, u);
+        float s2 = sqrt(atlas(1.0, surf, ph2)) * 0.5 + loopFine(surf, 128.0, 3.0, 0.15625, vec3(0.0), tu, u);
+
+        s1 = pow(min(1.0, s1 * 2.4), 2.0);
+        s2 = min(1.0, s2 * 2.2);
+
+        col = mix(vec3(1.0, 1.0, 0.0), vec3(1.0), pow(s1, 60.0)) * s1;
+        col += mix(mix(vec3(1.0, 0.0, 0.0), vec3(1.0, 0.0, 1.0), s2 * s2), vec3(1.0), pow(s2, 10.0)) * s2;
+        col -= vec3(max(0.0, 1.0 - 11.0 * abs(1.03 - c))) * 2.0;
+        col = max(col, vec3(0.0));
+      }
+
+      vec3 pd = uRot * normalize(pr);
+      float nd = atlas(0.0, pd, fract((-t + c) * 0.25) * 32.0) * 2.0;
+      nd *= nd;
+
+      tu = floor(t * 2.0 - c);
+      u = fract(t * 2.0 - c);
+
+      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0));
+      sharp += loopFine(pd, 64.0, 3.0, 0.15625, vec3(0.0), tu, u) * 2.0;
+      float k = smoothstep(0.90, 1.02, c);
+      float n = mix(0.16, sharp, k) * nd;
+
+      float s = max(0.0, 1.0 - abs(0.96 - c));
+      float s3 = pow(s, 4.0) + s * s * n * uRy;
+
+      col += mix(vec3(1.0, 0.6, 0.1), vec3(1.0, 0.95, 1.0), s3 * s3 * s3) * s3;
+      gl_FragColor = vec4(clamp(col * uEx, 0.0, 1.0), 1.0);
+    }
+  </script>
+
+  <script>
+    const gl = c.getContext('webgl');
+    const T = 256;
+    const AW = T * 8; // 2048
+    const AH = T * 4; // 1024
+
+    function compileShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+      }
+      return shader;
+    }
+
+    const vsSrc = document.getElementById('vs-quad').textContent;
+    const fsSrc = document.getElementById('fs-sun').textContent;
+
+    const ps = gl.createProgram();
+    gl.attachShader(ps, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(ps, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.bindAttribLocation(ps, 0, 'a');
+    gl.linkProgram(ps);
+    if (!gl.getProgramParameter(ps, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(ps));
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+    function loadTexture(url, wrapMode) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode);
+
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            resolve(tex);
+          } catch (e) {
+            reject(e);
+          }
+        };
+        img.onerror = () => reject(new Error(`Failed to load ${url}`));
+        img.src = url;
+      });
+    }
+
+    let atlasTex = null;
+    let randTex = null;
+    let ready = false;
+
+    Promise.all([
+      loadTexture('SunAtlas.wevp', gl.CLAMP_TO_EDGE),
+      loadTexture('SunRand.png', gl.REPEAT)
+    ])
+      .then(([aTex, rTex]) => {
+        atlasTex = aTex;
+        randTex = rTex;
+        ready = true;
+      })
+      .catch((err) => {
+        st.textContent = `use http server (${err.message})`;
+      });
+
+    let yaw = 0.3;
+    let pit = 0.15;
+    let zoom = 1.0;
+    let drag = false;
+    let lx = 0;
+    let ly = 0;
+    let t = 0;
+    let last = performance.now();
+
+    c.onpointerdown = (e) => {
+      drag = true;
+      lx = e.clientX;
+      ly = e.clientY;
+    };
+
+    c.onpointermove = (e) => {
+      if (!drag) return;
+      yaw -= (e.clientX - lx) * 0.005;
+      pit = Math.max(-1.3, Math.min(1.3, pit + (e.clientY - ly) * 0.005));
+      lx = e.clientX;
+      ly = e.clientY;
+    };
+
+    c.onpointerup = () => {
+      drag = false;
+    };
+
+    c.onwheel = (e) => {
+      e.preventDefault();
+      zoom = Math.max(0.4, Math.min(4.0, zoom * Math.exp(-e.deltaY * 0.001)));
+    };
+
+    function rot() {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = -Math.cos(pit), sp = -Math.sin(pit);
+      return new Float32Array([
+        cy, 0, -sy,
+        sy * sp, cp, cy * sp,
+        sy * cp, -sp, cy * cp
+      ]);
+    }
+
+    function makeRot3(y, p) {
+      const cy = Math.cos(y), sy = Math.sin(y);
+      const cp = Math.cos(p), sp = -Math.sin(p);
+      return new Float32Array([
+        cy, 0, -sy,
+        sy * sp, cp, cy * sp,
+        sy * cp, -sp, cy * cp
+      ]);
+    }
+
+    function randomRot3() {
+      const y = (Math.random() * 2 - 1) * Math.PI;
+      const p = (Math.random() * 2 - 1) * 1.3;
+      return makeRot3(y, p);
+    }
+
+    let rotA = randomRot3();
+    let rotB = randomRot3();
+    let blend = 0.0;
+    const transitionDuration = 3.0;
+
+    function updateAtlasRotationBlend(dtScaled) {
+      if (transitionDuration <= 0) {
+        blend = 1.0;
+        return;
+      }
+      blend += dtScaled / transitionDuration;
+      while (blend >= 1.0) {
+        blend -= 1.0;
+        rotA = rotB;
+        rotB = randomRot3();
+      }
+    }
+
+    function frame(now) {
+      const dt = (now - last) / 1000;
+      last = now;
+      const dtScaled = dt * +sp.value;
+      t += dtScaled;
+      updateAtlasRotationBlend(dtScaled);
+
+      const d = Math.min(2, devicePixelRatio || 1);
+      c.width = innerWidth * d;
+      c.height = innerHeight * d;
+
+      gl.viewport(0, 0, c.width, c.height);
+
+      if (ready) {
+        gl.useProgram(ps);
+
+        const U = (name) => gl.getUniformLocation(ps, name);
+        gl.uniform2f(U('iR'), c.width, c.height);
+        gl.uniformMatrix3fv(U('uRot'), false, rot());
+        gl.uniformMatrix3fv(U('uRotA'), false, rotA);
+        gl.uniformMatrix3fv(U('uRotB'), false, rotB);
+        gl.uniform1f(U('uBlend'), blend);
+        gl.uniform1f(U('uZoom'), zoom);
+        gl.uniform1f(U('iT'), t);
+        gl.uniform1f(U('uRy'), +ry.value);
+        gl.uniform1f(U('uEx'), +ex.value);
+        gl.uniform1f(U('uTileSz'), T);
+        gl.uniform2f(U('uAR'), AW, AH);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(U('uAtlas'), 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, randTex);
+        gl.uniform1i(U('uRand'), 1);
+
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        const fps = dt > 0 ? (1 / dt).toFixed(0) : '0';
+        st.textContent = `${fps} fps`;
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
