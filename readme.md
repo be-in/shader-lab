@@ -1,7 +1,7 @@
 So, this collection presents shaders for WebGL...
 Use a .bat file to quickly run the example on your local machine.
 
-# Sun.
+# Sun "Awesome star".
 This is a rework of my shader, created using Shadertoy https://www.shadertoy.com/view/4lfSzS.
 Both versions utilize a pre-made animation atlas instead of performing computationally expensive procedural noise calculations. I’ve aimed to keep the visual quality as close to the original as possible.
 
