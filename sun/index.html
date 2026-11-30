@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Sun Demos</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      font-family: system-ui, sans-serif;
+      background: #141418;
+      color: #eee;
+    }
+
+    nav {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      background: #1f1f26;
+      border-bottom: 1px solid #333;
+    }
+
+    button {
+      padding: 6px 12px;
+      background: #2c2c38;
+      color: #eee;
+      border: 1px solid #444;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+      button.active {
+        background: #4a6cf7;
+        border-color: #4a6cf7;
+        color: #fff;
+      }
+
+    .ext {
+      margin-left: auto;
+      color: #9ab;
+      font-size: 13px;
+      text-decoration: none;
+    }
+
+      .ext:hover {
+        text-decoration: underline;
+      }
+
+    iframe {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+  <nav id="bar"></nav>
+  <iframe id="view" src="sun_atlas.html"></iframe>
+
+  <script>const pages = [
+      { title: "Sun Atlas", file: "sun_atlas.html" },
+      { title: "Sun Atlas Rotate", file: "sun_atlas_rotate.html" },
+      { title: "Sun Atlas Half", file: "sun_atlas_half.html" },
+      { title: "Sun Atlas Rotate Half", file: "sun_atlas_rotate_half.html" }
+    ];
+
+    const bar = document.getElementById("bar");
+    const view = document.getElementById("view");
+    const ext = document.createElement("a");
+    ext.className = "ext";
+    ext.target = "_blank";
+    ext.textContent = "Open in a tab";
+
+    function selectPage(file, btn) {
+      view.src = file;
+      ext.href = file;
+      document.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    pages.forEach((p, i) => {
+      const btn = document.createElement("button");
+      btn.textContent = p.title;
+      btn.onclick = () => selectPage(p.file, btn);
+      bar.appendChild(btn);
+      if (i === 0) selectPage(p.file, btn);
+    });
+
+    bar.appendChild(ext);</script>
+</body>
+</html>

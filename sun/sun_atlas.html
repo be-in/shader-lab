@@ -38,6 +38,15 @@
       width: 180px;
       vertical-align: middle;
     }
+
+    a {
+      color: #9ab8ff;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
@@ -47,7 +56,10 @@
     speed <input id="sp" type="range" min="0" max="4" step="0.05" value="1"><br>
     rays <input id="ry" type="range" min="0" max="3" step="0.05" value="1"><br>
     exp <input id="ex" type="range" min="0.2" max="3" step="0.05" value="1"><br>
-    <span id="st">loading...</span>
+    <span id="st">loading...</span><br>
+    <span>Created by Panteleymonov A. K.</span><br>
+    <span>GitHub: </span><a href="https://github.com/be-in/shader-lab" target="_blank">shader-lab</a><br>
+    <span>ShaderToy: </span><a href="https://www.shadertoy.com/view/4lfSzS" target="_blank">Awesome star</a>
   </div>
 
   <!-- Вершинный шейдер -->
@@ -65,6 +77,7 @@
 
     uniform vec2 iR;
     uniform mat3 uRot;
+    uniform float uZoom;
     uniform float iT;
     uniform float uRy;
     uniform float uEx;
@@ -74,6 +87,7 @@
     uniform sampler2D uRand;
 
     const float PI = 3.14159265;
+    const float INV_PI = 0.28937262;//0.28937262; // 1.0 / (PI * 1.1)
 
     vec4 chM(float c) {
       return step(abs(vec4(0.0, 1.0, 2.0, 3.0) - c), vec4(0.5));
@@ -88,7 +102,7 @@
       float side = d.y < 0.0 ? 1.0 : 0.0;
       vec2 l = d.xz / max(max(abs(d.x), abs(d.z)), 1e-6);
       float th = atan(length(d.xz), abs(d.y));
-      vec2 uv = clamp(l * (th / (PI * 1.5)) + 0.5, 0.002, 0.998);
+      vec2 uv = clamp(l * th * INV_PI + 0.5, 0.002, 0.998);
 
       float t0 = floor(k0 * 0.25) * 2.0 + side;
       float t1 = floor(k1 * 0.25) * 2.0 + side;
@@ -131,21 +145,19 @@
     }
 
     float N4(vec4 x) {
-      return (n4t(x) + n4t(x + 0.5)) * 0.5;
+      return (n4t(x) + n4t(x + 0.5)) * 0.5; // smooth animation and detail
     }
 
-    float loopFine(vec3 s, float fq, float ws, float wg, vec3 sub, float t, float u) {
-      return mix(
-        N4(vec4(s * fq + sub, (t - 1.0) * ws)),
-        N4(vec4(s * fq + sub, t * ws)),
-        u
-      ) * wg;
+    // hig detail
+    // you can remove hiDetail for best perfomance, but need add some const value or amp to save britness
+    float hiDetail(vec3 s, float ws, float t, float u) {
+      return mix( N4(vec4(s, (t - 1.0) * ws)), N4(vec4(s, t * ws)), u);
     }
 
     void main() {
-      vec2 p = (2.0 * gl_FragCoord.xy - iR) / iR.y;
-      vec3 ray = normalize(vec3(p, 2.0));
-      vec3 pos = vec3(0.0, 0.0, 3.0);
+      vec2 p = ((2.0 * gl_FragCoord.xy - iR) / iR.y) / uZoom;
+      vec3 ray = normalize(vec3(p, 2.0)); // screen ray
+      vec3 pos = vec3(0.0, 0.0, 3.0); // it can be outside, or use matrix offset
 
       float b = dot(ray, pos);
       float c2 = dot(pos, pos) - b * b;
@@ -162,10 +174,10 @@
 
       if (hit) {
         vec3 surf = uRot * (pr - ray * sqrt(1.0 - c2));
-        float s1 = atlas(0.0, surf, ph1) * 0.625 + loopFine(surf, 256.0, 5.0, 0.03125, vec3(0.0), tu, u);
-        float s2 = sqrt(atlas(1.0, surf, ph2)) * 0.5 + loopFine(surf, 128.0, 3.0, 0.15625, vec3(0.0), tu, u);
+        float s1 = atlas(0.0, surf, ph1) * 0.625 + hiDetail(surf * 256.0, 5.0, tu, u) * 0.03125;
+        float s2 = sqrt(atlas(1.0, surf, ph2)) * 0.5 + hiDetail(surf * 128.0, 3.0, tu, u) * 0.15625;
 
-        s1 = pow(min(1.0, s1 * 2.4), 2.0);
+        s1 = min(1.0, s1 * 2.4); s1 *= s1;
         s2 = min(1.0, s2 * 2.2);
 
         col = mix(vec3(1.0, 1.0, 0.0), vec3(1.0), pow(s1, 60.0)) * s1;
@@ -181,13 +193,12 @@
       tu = floor(t * 2.0 - c);
       u = fract(t * 2.0 - c);
 
-      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0));
-      sharp += loopFine(pd, 64.0, 3.0, 0.15625, vec3(0.0), tu, u) * 2.0;
+      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0)) + hiDetail(pd * 64.0, 3.0, tu, u) * 0.3125;
       float k = smoothstep(0.90, 1.02, c);
       float n = mix(0.16, sharp, k) * nd;
 
-      float s = max(0.0, 1.0 - abs(0.96 - c));
-      float s3 = pow(s, 4.0) + s * s * n * uRy;
+      float s = max(0.0, 1.0 - abs(0.96 - c)); s *= s;
+      float s3 = s * (s + n * uRy);
 
       col += mix(vec3(1.0, 0.6, 0.1), vec3(1.0, 0.95, 1.0), s3 * s3 * s3) * s3;
       gl_FragColor = vec4(clamp(col * uEx, 0.0, 1.0), 1.0);
@@ -274,6 +285,7 @@
 
     let yaw = 0.3;
     let pit = 0.15;
+    let zoom = 1.0;
     let drag = false;
     let lx = 0;
     let ly = 0;
@@ -296,6 +308,11 @@
 
     c.onpointerup = () => {
       drag = false;
+    };
+
+    c.onwheel = (e) => {
+      e.preventDefault();
+      zoom = Math.max(0.125, Math.min(4.0, zoom * Math.exp(-e.deltaY * 0.001)));
     };
 
     function rot() {
@@ -328,6 +345,7 @@
         gl.uniform2f(U('iR'), c.width, c.height);
         gl.uniformMatrix3fv(U('uRot'), false, rot());
         gl.uniform1f(U('iT'), t);
+        gl.uniform1f(U('uZoom'), zoom);
         gl.uniform1f(U('uRy'), +ry.value);
         gl.uniform1f(U('uEx'), +ex.value);
         gl.uniform1f(U('uTileSz'), T);
