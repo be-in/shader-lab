@@ -62,7 +62,7 @@
     <span>ShaderToy: </span><a href="https://www.shadertoy.com/view/4lfSzS" target="_blank">Awesome star</a>
   </div>
 
-  <!-- Вершинный шейдер -->
+  <!-- Vertex shader -->
   <script id="vs-quad" type="x-shader/x-vertex">
     attribute vec2 a;
 
@@ -71,7 +71,7 @@
     }
   </script>
 
-  <!-- Единственный пиксельный шейдер рендера солнца и короны -->
+  <!-- Sun pixel shader -->
   <script id="fs-sun" type="x-shader/x-fragment">
     precision highp float;
 
@@ -80,7 +80,7 @@
     uniform mat3 uRotA;
     uniform mat3 uRotB;
     uniform float uBlend;
-    uniform float uZoom;
+    uniform vec3 uPos;
     uniform float iT;
     uniform float uRy;
     uniform float uEx;
@@ -91,6 +91,7 @@
 
     const float PI = 3.14159265;
     const float INV_PI = 0.28937262; // 1.0 / (PI * 1.1)
+    const float HI_SPEED = 16.0;
 
     vec4 chM(float c) {
       return step(abs(vec4(0.0, 1.0, 2.0, 3.0) - c), vec4(0.5));
@@ -140,9 +141,8 @@
       vec3 i = floor(p);
       vec3 f = fract(p);
       f = f * f * (3.0 - 2.0 * f);
-      vec2 uv = (i.xy + f.xy + vec2(37.0, 17.0) * i.z + 0.5) / 256.0;
-      vec2 rg = texture2D(uRand, uv).xy;
-      float r = mix(rg.x, rg.y, f.z);
+      vec2 uv = (i.xy + f.xy + vec2(37.0, 17.0) * i.z + 0.5) * 0.00390625;
+      float r = mix(texture2D(uRand, uv).x, texture2D(uRand, uv + vec2(37.0, 17.0) * 0.00390625).x, f.z);
       return r * r * (3.0 - 2.0 * r);
     }
 
@@ -168,9 +168,9 @@
     }
 
     void main() {
-      vec2 p = ((2.0 * gl_FragCoord.xy - iR) / iR.y) / uZoom;
+      vec2 p = ((2.0 * gl_FragCoord.xy - iR) / iR.y);
       vec3 ray = normalize(vec3(p, 2.0)); // screen ray
-      vec3 pos = vec3(0.0, 0.0, 3.0); // it can be outside, or use matrix offset
+      vec3 pos = uPos;
 
       float b = dot(ray, pos);
       float c2 = dot(pos, pos) - b * b;
@@ -179,8 +179,8 @@
 
       bool hit = c2 < 1.0;
       float t = iT;
-      float u = fract(t * 2.0);
-      float tu = floor(t * 2.0);
+      float u = fract(t * HI_SPEED);
+      float tu = floor(t * HI_SPEED);
       float ph1 = fract(t * 0.25) * 32.0;
       float ph2 = fract(t * 0.125) * 32.0;
       vec3 col = vec3(0.0);
@@ -203,10 +203,10 @@
       float nd = atlas(0.0, pd, fract((-t + c) * 0.25) * 32.0) * 2.0;
       nd *= nd;
 
-      tu = floor(t * 2.0 - c);
-      u = fract(t * 2.0 - c);
+      tu = floor(t * HI_SPEED - c);
+      u = fract(t * HI_SPEED - c);
 
-      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0)) + hiDetail(pd * 64.0, 3.0, tu, u) * 0.3125;
+      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0)) + hiDetail(pd * 128.0, 3.0, tu, u) * 0.3125;
       float k = smoothstep(0.90, 1.02, c);
       float n = mix(0.16, sharp, k) * nd;
 
@@ -253,10 +253,10 @@
 
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
 
-    function loadTexture(url, wrapMode) {
+    function loadTexture(url, wrapMode, format) {
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texImage2D(gl.TEXTURE_2D, 0, format, 1, 1, 0, format, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode);
@@ -268,7 +268,7 @@
         img.onload = () => {
           try {
             gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            gl.texImage2D(gl.TEXTURE_2D, 0, format, format, gl.UNSIGNED_BYTE, img);
             resolve(tex);
           } catch (e) {
             reject(e);
@@ -284,8 +284,8 @@
     let ready = false;
 
     Promise.all([
-      loadTexture('SunAtlasHalf.webp', gl.CLAMP_TO_EDGE),
-      loadTexture('SunRand.png', gl.REPEAT)
+      loadTexture('SunAtlasHalf.webp', gl.CLAMP_TO_EDGE, gl.RGBA),
+      loadTexture('SunRand.png', gl.REPEAT, gl.LUMINANCE)
     ])
       .then(([aTex, rTex]) => {
         atlasTex = aTex;
@@ -298,7 +298,7 @@
 
     let yaw = 0.3;
     let pit = 0.15;
-    let zoom = 1.0;
+    let zoom = 3.0;
     let drag = false;
     let lx = 0;
     let ly = 0;
@@ -325,7 +325,7 @@
 
     c.onwheel = (e) => {
       e.preventDefault();
-      zoom = Math.max(0.125, Math.min(4.0, zoom * Math.exp(-e.deltaY * 0.001)));
+      zoom = Math.max(1.125, Math.min(20.0, zoom * Math.exp(e.deltaY * 0.001)));
     };
 
     function rot() {
@@ -394,7 +394,7 @@
         gl.uniformMatrix3fv(U('uRotA'), false, rotA);
         gl.uniformMatrix3fv(U('uRotB'), false, rotB);
         gl.uniform1f(U('uBlend'), blend);
-        gl.uniform1f(U('uZoom'), zoom);
+        gl.uniform3f(U('uPos'), 0., 0., zoom);
         gl.uniform1f(U('iT'), t);
         gl.uniform1f(U('uRy'), +ry.value);
         gl.uniform1f(U('uEx'), +ex.value);
