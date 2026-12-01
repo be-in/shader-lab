@@ -175,7 +175,7 @@
       if (hit) {
         vec3 surf = uRot * (pr - ray * sqrt(1.0 - c2));
         float s1 = atlas(0.0, surf, ph1) * 0.625 + hiDetail(surf * 256.0, 5.0, tu, u) * 0.03125;
-        float s2 = sqrt(atlas(1.0, surf, ph2)) * 0.5 + hiDetail(surf * 128.0, 3.0, tu, u) * 0.15625;
+        float s2 = sqrt(atlas(1.0, surf, ph2)) * 0.575 + hiDetail(surf * 128.0, 3.0, tu, u) * 0.15625;
 
         s1 = min(1.0, s1 * 2.4); s1 *= s1;
         s2 = min(1.0, s2 * 2.2);
@@ -193,7 +193,7 @@
       tu = floor(t * HI_SPEED - c);
       u = fract(t * HI_SPEED - c);
 
-      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0)) + hiDetail(pd * 128.0, 3.0, tu, u) * 0.3125;
+      float sharp = atlas(1.0, pd, mod(-ph1 + c * 8.0, 32.0)) * 2.5 - hiDetail(pd * 128.0, 3.0, tu, u) * 0.3125;
       float k = smoothstep(0.90, 1.02, c);
       float n = mix(0.16, sharp, k) * nd;
 
