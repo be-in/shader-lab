@@ -123,8 +123,8 @@
 
     float noiseSphere(vec3 ray, vec3 pos, float zoom, vec3 sub, float an) {
       float b = dot(ray, pos), c = dot(pos, pos) - b * b, s = 0.0;
-      ray = ray * uRot;
-      pos = (ray * b) - pos * uRot;
+      ray = uRot * ray;
+      pos = (ray * b) - uRot * pos;
       if (c < 1.0) s += abs(noise4q(vec4((pos - ray * sqrt(1.0 - c)) * zoom * 256.0 + sub * 5.0, an * 8.0)) * 0.03125);
       if (c < 0.9604) s += abs(noise4q(vec4((pos - ray * sqrt(0.9604 - c)) * zoom * 64.0 + sub * 3.0, an * 6.0)) * 0.125);
       if (c < 0.92236816) s += abs(noise4q(vec4((pos - ray * sqrt(0.92236816 - c)) * zoom * 4.0 + sub, an)) * 0.5);
@@ -135,7 +135,7 @@
       float b = dot(ray, pos);
       vec3 pr = ray * b - pos;
       float c = length(pr);
-      pr = normalize(pr * uRot);
+      pr = uRot * normalize(pr);
       float s = max(0.0, 1.0 - abs(0.96 - c));
       float nd = noise4q(vec4(pr, -t + c)) * 2.0;
       nd *= nd;
@@ -225,8 +225,8 @@
 
     float noiseSphere(vec3 ray, vec3 pos, float zoom, vec3 sub, float an) {
       float b = dot(ray, pos), c = dot(pos, pos) - b * b, s = 0.0;
-      ray = ray * uRot;
-      pos = (ray * b) - pos * uRot;
+      ray = uRot * ray;
+      pos = (ray * b) - uRot * pos;
       if (c < 0.9604) s += abs(noise4q(vec4((pos - ray * sqrt(0.9604 - c)) * zoom * 64.0 + sub * 3.0, an * 6.0)) * 0.125);
       if (c < 0.92236816) s += abs(noise4q(vec4((pos - ray * sqrt(0.92236816 - c)) * zoom * 4.0 + sub, an)) * 0.5);
       return s * 1.03125;
@@ -236,7 +236,7 @@
       float b = dot(ray, pos);
       vec3 pr = ray * b - pos;
       float c = length(pr);
-      pr = normalize(pr * uRot);
+      pr = uRot * normalize(pr);
       float s = max(0.0, 1.0 - abs(0.96 - c));
       float nd = noise4q(vec4(pr, -t + c)) * 2.0;
       nd *= nd;
@@ -343,14 +343,12 @@
     };
 
     function rot() {
-      const cy = Math.cos(yaw);
-      const sy = Math.sin(yaw);
-      const cp = Math.cos(pit);
-      const sp = Math.sin(pit);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pit), sp = Math.sin(pit);
       return new Float32Array([
         cy, 0, -sy,
-        sy * sp, cp, cy * sp,
-        sy * cp, -sp, cy * cp
+        -sy * sp, -cp, -cy * sp,
+        -sy * cp, sp, -cy * cp
       ]);
     }
 

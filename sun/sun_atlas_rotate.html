@@ -421,11 +421,11 @@
 
     function rot() {
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const cp = -Math.cos(pit), sp = -Math.sin(pit);
+      const cp = Math.cos(pit), sp = Math.sin(pit);
       return new Float32Array([
         cy, 0, -sy,
-        sy * sp, cp, cy * sp,
-        sy * cp, -sp, cy * cp
+        -sy * sp, -cp, -cy * sp,
+        -sy * cp, sp, -cy * cp
       ]);
     }
 
