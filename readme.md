@@ -1,19 +1,21 @@
 So, this collection presents shaders for WebGL...
-Use a .bat file to quickly run the example on your local machine.
+Use `index.bat` to launch a local server and open `index.html` with a switcher for all demos on your local machine.
 
-# Sun "Awesome star".
-This is a rework of my shader, created using Shadertoy https://www.shadertoy.com/view/4lfSzS.
-Both versions utilize a pre-made animation atlas instead of performing computationally expensive procedural noise calculations. I’ve aimed to keep the visual quality as close to the original as possible.
+# Sun "Awesome star"
 
-- sun_atlas – a classic shader that uses two textures: "SunRand" and "SunAtlas"
+A WebGL rework of my shader from Shadertoy: https://www.shadertoy.com/view/4lfSzS.
+Controls in the demos: drag to orbit, scroll to zoom, and adjust `speed`, `rays`, `exp`, and `high detail` in the panel.
 
-- sun_atlas_rotate – also uses two textures.
-it rotates continuously, tricking the viewer’s eye and creating the illusion of an infinite, non-repeating animation.
+- `sun_original` – procedural 4D noise (`sin-hash`) baseline without pre-baked atlas textures, close to the original shader behavior.
 
-Another approach allows for the use of half a sphere for texturing. This reduces the original texture by half without any noticeable repetition and losses.
+Atlas-based versions pre-bake animation layers into a texture atlas instead of evaluating full procedural noise every frame, aiming to keep the visual look close to the original:
 
-- sun_atlas_half – a shader that uses textures: "SunRand" and "SunAtlasHalf"
+- `sun_atlas` – uses `SunAtlas.webp` (plus `SunRand.png` when `high detail` is enabled for fine surface/corona detail).
+- `sun_atlas_rotate` – uses `SunAtlas.webp` (and `SunRand.png` in `high detail` mode) while smoothly blending between random atlas orientations over time to reduce noticeable repetition.
 
-- sun_atlas_rotate_half – similarly, but with rotates.
+Half-sphere texturing splits the spherical mapping across hemispheres to cut the atlas footprint in half:
+
+- `sun_atlas_half` – uses `SunAtlasHalf.webp` (plus `SunRand.png` in `high detail` mode) with hemisphere mirroring.
+- `sun_atlas_rotate_half` – same half-sphere atlas approach combined with smooth orientation blending.
 
 ![alt text](https://raw.githubusercontent.com/be-in/shader-lab/refs/heads/main/sun/sun_atlas_example.jpg)
